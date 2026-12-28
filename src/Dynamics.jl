@@ -265,6 +265,12 @@ function dynamics(::QDSimUtilities.Method"BRME", units::QDSimUtilities.Units, sy
 
     data = dt_group
     outgroup = sim_node["outgroup"]
+    secular = sim_node["secular"]
+    if haskey(sim_node, "secular_tol")
+	secular_tol = sim_node["secular_tol"] * units.energy_unit
+    else
+	secular_tol = 1e-10
+    end
 
     if !dry
         outgrouphdf5 = Utilities.create_and_select_group(data, outgroup)
@@ -277,7 +283,11 @@ function dynamics(::QDSimUtilities.Method"BRME", units::QDSimUtilities.Units, sy
         ρ0 = ParseInput.parse_operator(sim_node["rho0"], sys.Hamiltonian)
         sys_ops = [complex(sop) for sop in bath.sops]
         Hamiltonian = sys.Hamiltonian .+ sum(SpectralDensities.reorganization_energy(j) * bath.sops[nb] ^ 2 for (nb, j) in enumerate(bath.Jw))
-        _, ρs = BlochRedfield.propagate(; Hamiltonian=sys.Hamiltonian, Jw=bath.Jw, β=bath.β, ρ0, dt=sim.dt, ntimes=sim.nsteps, sys_ops)
+	if secular
+		_, ρs = BlochRedfield.propagate_secular(; Hamiltonian=Hamiltonian, Jw=bath.Jw, β=bath.β, ρ0, dt=sim.dt, ntimes=sim.nsteps, sys_ops, secular_tol)
+	else
+        	_, ρs = BlochRedfield.propagate(; Hamiltonian=Hamiltonian, Jw=bath.Jw, β=bath.β, ρ0, dt=sim.dt, ntimes=sim.nsteps, sys_ops)
+	end
         Utilities.check_or_insert_value(outgrouphdf5, "rho", ρs)
     end
     data
